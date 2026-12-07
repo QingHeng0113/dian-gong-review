@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>线性复习总流程 · 电工及电子技术</title>
+  <link rel="stylesheet" href="../assets/css/site.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">B</div>
+      <div>
+        <div class="brand-title">线性复习总流程型</div>
+        <div class="brand-sub">一步接一步 · 任务打卡</div>
+      </div>
+    </div>
+    <nav class="top-actions">
+      <a class="chip" href="../index.html">首页</a>
+      <a class="chip" href="../drill/index.html">通关刷题</a>
+      <a class="chip" href="../classic.html">经典课件版</a>
+    </nav>
+  </header>
+
+  <main class="page">
+    <section class="hero">
+      <p class="eyebrow">LINEAR JOURNEY · KNOW / SEE / CHECK</p>
+      <h1>一条线走完期末复习。</h1>
+      <p class="subtitle">从考试说明、四章要点、课件速览，到老师原题和考前清单。进度保存在本机，随时可以接着走。</p>
+      <div class="meter" style="margin-top:22px"><i id="heroMeter"></i></div>
+    </section>
+    <div id="app"></div>
+  </main>
+
+  <div class="toast" id="toast"></div>
+  <script>window.REVIEW_BASE = "../";</script>
+  <script src="../assets/js/course-data.js"></script>
+  <script>
+    (function () {
+      const app = document.getElementById("app");
+      const toast = document.getElementById("toast");
+      const R = window.REVIEW;
+      const storeKey = "dianGongJourney.v1";
+      let progress = read();
+      let pageIndex = { ch1: 9, ch2: 1, ch3: 1, ch4: 1 };
+      let pageData = { ch1: [], ch2: [], ch3: [], ch4: [] };
+      let quizState = {};
+
+      const stages = [
+        {
+          id: "exam",
+          title: "考试说明",
+          subtitle: "先知道题型和规则",
+          type: "info",
+          tasks: ["记住三种题型和分值", "确认可以带计算器", "标记第一章必考大题"]
+        },
+        {
+          id: "roadmap",
+          title: "复习路线",
+          subtitle: "先定总流程",
+          type: "roadmap",
+          tasks: ["理解小题靠概念结论", "理解大题靠方法步骤", "确认先抓第1章大题"]
+        },
+        {
+          id: "ch1",
+          title: "第1章 · 基本定律与分析方法",
+          subtitle: "必考大题主阵地",
+          type: "reader",
+          ch: "ch1",
+          tasks: ["过概念：参考方向 / 功率 / KCL / KVL", "练分析方法：支路电流 / 叠加 / 戴维南 / 节点电压", "完成后去通关刷题第1、2关"]
+        },
+        {
+          id: "drill-check-1",
+          title: "第1章方法检验",
+          subtitle: "立刻检验，不漂移",
+          type: "info",
+          tasks: ["完成通关刷题第1关", "完成通关刷题第2关", "把错题记到清单"]
+        },
+        {
+          id: "ch2",
+          title: "第2章 · 暂态分析",
+          subtitle: "换路定则 + 三要素",
+          type: "reader",
+          ch: "ch2",
+          tasks: ["记住 u_C(0+) 与 i_L(0+)", "写全三要素公式", "分清 RC 与 RL 时间常数"]
+        },
+        {
+          id: "ch3",
+          title: "第3章 · 交流电路",
+          subtitle: "相位关系与功率",
+          type: "reader",
+          ch: "ch3",
+          tasks: ["记住 R/L/C 相位关系", "整理 S / P / Q / cosφ", "区分串联谐振与并联谐振"]
+        },
+        {
+          id: "ch4",
+          title: "第4章 · 三相电路",
+          subtitle: "120° 和 √3",
+          type: "reader",
+          ch: "ch4",
+          tasks: ["记住相电压 / 线电压关系", "理解中线作用", "会用 P = √3 U_L I_L cosφ"]
+        },
+        {
+          id: "quiz",
+          title: "老师原题检验",
+          subtitle: "1.2 与 4.2 测验",
+          type: "quiz",
+          tasks: ["完整做 1.2 图题", "完整做 4.2 三相题", "回看每题解析"]
+        },
+        {
+          id: "sprint",
+          title: "考前冲刺清单",
+          subtitle: "最后 30 分钟",
+          type: "sprint",
+          tasks: ["背公式卡", "重做通关错题", "检查计算器与单位"]
+        }
+      ];
+
+      function read() {
+        try { return JSON.parse(localStorage.getItem(storeKey)) || {}; } catch (e) { return {}; }
+      }
+      function save() { localStorage.setItem(storeKey, JSON.stringify(progress)); }
+      function showToast(msg) {
+        toast.textContent = msg;
+        toast.classList.add("show");
+        setTimeout(() => toast.classList.remove("show"), 1700);
+      }
+      function stageDone(id) {
+        return progress.stages && progress.stages[id];
+      }
+      function taskDone(stage, index) {
+        return progress.tasks && progress.tasks[stage.id + ":" + index];
+      }
+      function completion() {
+        const done = stages.filter(s => stageDone(s.id)).length;
+        return done / stages.length;
+      }
+      function pad3(n) { return String(n).padStart(3, "0"); }
+      function pageUrl(ch, p) {
+        const c = R.chapters[ch];
+        return c.dir + "/" + c.prefix + pad3(p) + ".jpg";
+      }
+      function resetPages() {
+        Object.keys(R.chapters).forEach(ch => {
+          pageIndex[ch] = Math.max(1, Math.min(R.chapters[ch].pages, progress.pages && progress.pages[ch] || 1));
+        });
+      }
+      function markStage(stage, ok) {
+        progress.stages = progress.stages || {};
+        progress.stages[stage.id] = ok ? Date.now() : null;
+        save();
+      }
+
+      async function loadPages() {
+        await Promise.all(Object.keys(R.chapters).map(async ch => {
+          try {
+            const res = await fetch("../data/" + ch + ".json");
+            pageData[ch] = await res.json();
+          } catch (e) {
+            pageData[ch] = [];
+          }
+        }));
+      }
+
+      function render() {
+        const done = stages.filter(s => stageDone(s.id)).length;
+        document.getElementById("heroMeter").style.width = (done / stages.length * 100) + "%";
+        const active = stages.find(s => !stageDone(s.id)) || stages[stages.length - 1];
+        const rail = stages.map((s, i) => {
+          const cls = s.id === active.id ? "active" : stageDone(s.id) ? "done" : "";
+          const dot = stageDone(s.id) ? "✓" : i + 1;
+          return `<button class="rail-step ${cls}" data-stage="${i}"><span class="rail-dot">${dot}</span><span><b>${s.title}</b><span>${s.subtitle}</span></span></button>`;
+        }).join("");
+        app.innerHTML = `
+          <div class="rail">
+            <aside class="rail-steps">${rail}
+              <button class="btn ghost" id="resetJourney">清空总流程记录</button>
+            </aside>
+            <section id="stageBox"></section>
+          </div>`;
+        app.querySelectorAll("[data-stage]").forEach(btn => btn.addEventListener("click", () => { renderStage(stages[Number(btn.dataset.stage)]); }));
+        document.getElementById("resetJourney").addEventListener("click", () => { progress = {}; save(); render(); showToast("已清空记录"); });
+        renderStage(active);
+      }
+
+      function stageShell(stage, content, extraActions) {
+        const idx = stages.findIndex(s => s.id === stage.id);
+        const done = stageDone(stage.id);
+        app.querySelector("#stageBox").innerHTML = `
+          <div class="card flat">
+            <div class="stage-head">
+              <div>
+                <span class="pill gold">第 ${idx + 1} / ${stages.length} 步</span>
+                <h2 style="margin-top:10px">${stage.title}</h2>
+                <p class="small muted">${stage.subtitle}</p>
+              </div>
+              <button class="btn ${done ? "ghost" : "primary"}" id="markStage">${done ? "取消完成" : "标记完成"}</button>
+            </div>
+            ${content}
+            <div class="reader-toolbar">
+              <button class="btn ghost" id="prevStage" ${idx ? "" : "disabled"}>← 上一步</button>
+              <button class="btn primary" id="nextStage" ${idx + 1 === stages.length ? "disabled" : ""}>下一步 →</button>
+            </div>
+          </div>`;
+        app.querySelector("#markStage").addEventListener("click", () => { markStage(stage, !done); render(); });
+        app.querySelector("#prevStage").addEventListener("click", () => { if (idx > 0) renderStage(stages[idx - 1]); });
+        app.querySelector("#nextStage").addEventListener("click", () => { if (idx + 1 < stages.length) renderStage(stages[idx + 1]); });
+        if (extraActions) extraActions();
+        renderTasks(stage);
+        if (stage.type === "reader") renderReader(stage);
+        if (stage.type === "quiz") renderQuiz();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+
+      function renderTasks(stage) {
+        const html = stage.tasks.map((task, i) => {
+          const done = taskDone(stage, i);
+          return `<label class="task ${done ? "done" : ""}"><input type="checkbox" class="task-check" data-task="${i}" style="display:none" ${done ? "checked" : ""}><span class="task-box">${done ? "✓" : ""}</span><span>${task}</span></label>`;
+        }).join("");
+        const box = app.querySelector("#stageTasks");
+        if (box) box.innerHTML = html;
+        app.querySelectorAll(".task-check").forEach(el => {
+          el.addEventListener("change", () => {
+            const i = Number(el.dataset.task);
+            progress.tasks = progress.tasks || {};
+            const key = stage.id + ":" + i;
+            if (el.checked) progress.tasks[key] = Date.now();
+            else delete progress.tasks[key];
+            save();
+            renderStage(stage);
+          });
+        });
+      }
+
+      function renderStage(stage) {
+        if (stage.type === "reader") {
+          const kps = R.keypoints.filter(k => k.ch === stage.ch)[0];
+          const cards = kps.items.map(item => `
+            <div class="kp ${item.tag.includes("大题") ? "" : "teal"}">
+              <b>${item.title} <span class="pill ${item.tag.includes("大题") ? "gold" : "teal"}">${item.tag}</span></b>
+              <p>${item.text}</p>
+            </div>`).join("");
+          const content = `
+            <div class="stage-grid">${cards}</div>
+            <div id="readerBox"></div>
+            <div class="card" style="margin-top:16px">
+              <h3>本步任务</h3>
+              <div class="tasks" id="stageTasks"></div>
+            </div>`;
+          stageShell(stage, content);
+          return;
+        }
+        if (stage.id === "exam") {
+          const content = `
+            <div class="stage-grid">
+              <div class="kp"><b>题型结构</b><p>${R.course.exam}</p></div>
+              <div class="kp teal"><b>考试提示</b><p>${R.course.notice}</p></div>
+            </div>
+            <div class="card" style="margin-top:16px"><h3>本步任务</h3><div class="tasks" id="stageTasks"></div></div>`;
+          stageShell(stage, content);
+          return;
+        }
+        if (stage.id === "roadmap") {
+          const content = `
+            <div class="stage-grid">
+              <div class="kp"><b>第一步 · 抓必考</b><p>第1章分析方法是大题优先级最高的一块，先练方法、再看课件。</p></div>
+              <div class="kp teal"><b>第二步 · 抓公式</b><p>第2章三要素法公式固定，换路定则和 RC/RL 时间常数务必能写出来。</p></div>
+              <div class="kp"><b>第三步 · 抓判断</b><p>第3章和第4章很多是相位、谐振、线相电压等结论题，用通关刷题快速巩固。</p></div>
+              <div class="kp teal"><b>第四步 · 抓原题</b><p>最后用老师发布的 1.2 和 4.2 测验做实战校验。</p></div>
+            </div>
+            <div class="card" style="margin-top:16px"><h3>本步任务</h3><div class="tasks" id="stageTasks"></div></div>`;
+          stageShell(stage, content);
+          return;
+        }
+        if (stage.id === "drill-check-1") {
+          const content = `
+            <div class="card">
+              <h3>用刷题模式检验第1章</h3>
+              <p class="small muted">建议先完成“第1章 · 概念与定律”和“第1章 · 分析方法”两关，再继续走第2章。</p>
+              <div class="qa-actions"><a class="btn primary" href="../drill/index.html">去通关刷题</a></div>
+            </div>
+            <div class="card"><h3>本步任务</h3><div class="tasks" id="stageTasks"></div></div>`;
+          stageShell(stage, content);
+          return;
+        }
+        if (stage.type === "quiz") {
+          const content = `
+            <div id="quizBox"></div>
+            <div class="card" style="margin-top:16px"><h3>本步任务</h3><div class="tasks" id="stageTasks"></div></div>`;
+          stageShell(stage, content);
+          return;
+        }
+        if (stage.type === "sprint") {
+          const content = `
+            <div class="stage-grid">
+              <div class="kp"><b>必背公式</b><p>f(t) = f(∞) + [f(0+) − f(∞)]e<sup>−t/τ</sup>；τ<sub>RC</sub> = R<sub>eq</sub>C；τ<sub>RL</sub> = L/R<sub>eq</sub>。</p></div>
+              <div class="kp teal"><b>三相功率</b><p>P = √3 U<sub>L</sub>I<sub>L</sub>cosφ；星形 U<sub>L</sub> = √3 U<sub>P</sub>。</p></div>
+              <div class="kp"><b>第1章方法</b><p>KCL/KVL → 支路电流法 → 等效变换 / 叠加 / 戴维南 / 节点电压。</p></div>
+              <div class="kp teal"><b>考试纪律</b><p>带计算器；看清指定分析方法；分步写公式，可拿部分分。</p></div>
+            </div>
+            <div class="card" style="margin-top:16px"><h3>本步任务</h3><div class="tasks" id="stageTasks"></div></div>`;
+          stageShell(stage, content);
+          return;
+        }
+      }
+
+      function renderReader(stage) {
+        const ch = stage.ch;
+        const c = R.chapters[ch];
+        pageIndex[ch] = Math.max(1, Math.min(c.pages, progress.pages && progress.pages[ch] || pageIndex[ch] || 1));
+        const box = app.querySelector("#readerBox");
+        if (!box) return;
+        const page = pageData[ch].find(x => x.page === pageIndex[ch]);
+        const text = page && page.text ? page.text : "（本页没有可提取文字，可能为纯图片页）";
+        box.innerHTML = `
+          <div class="reader">
+            <div class="reader-image"><img src="${pageUrl(ch, pageIndex[ch])}" alt="${c.name} 第${pageIndex[ch]}页"></div>
+            <div class="reader-text">${text}</div>
+          </div>
+          <div class="reader-toolbar">
+            <button class="btn ghost" id="prevPage">← 上一页</button>
+            <div>第 <input id="pageInput" class="mini-input" value="${pageIndex[ch]}" min="1" max="${c.pages}"> / ${c.pages} 页</div>
+            <button class="btn ghost" id="nextPage">下一页 →</button>
+          </div>`;
+        app.querySelector("#prevPage").addEventListener("click", () => changePage(stage, -1));
+        app.querySelector("#nextPage").addEventListener("click", () => changePage(stage, 1));
+        app.querySelector("#pageInput").addEventListener("keydown", e => {
+          if (e.key === "Enter") jumpPage(stage, Number(e.target.value));
+        });
+      }
+      function savePage(stage, p) {
+        pageIndex[stage.ch] = p;
+        progress.pages = progress.pages || {};
+        progress.pages[stage.ch] = p;
+        save();
+      }
+      function changePage(stage, d) {
+        const c = R.chapters[stage.ch];
+        jumpPage(stage, Math.max(1, Math.min(c.pages, pageIndex[stage.ch] + d)));
+      }
+      function jumpPage(stage, p) {
+        if (!p) return;
+        const c = R.chapters[stage.ch];
+        p = Math.max(1, Math.min(c.pages, p));
+        savePage(stage, p);
+        renderStage(stage);
+      }
+
+      function renderQuiz() {
+        const box = app.querySelector("#quizBox");
+        if (!box) return;
+        let html = "";
+        ["t12", "t42"].forEach(key => {
+          const quiz = R.quiz[key];
+          html += `<div class="card"><div class="stage-head"><h3>${quiz.title}</h3><span class="pill gold">${quiz.meta}</span></div>`;
+          quiz.questions.forEach((q, qi) => {
+            const qid = key + ":" + qi;
+            const img = q.img ? `<img src="${R.base + q.img}" style="max-width:min(100%,520px);display:block;margin:10px 0;border:1px solid var(--border);border-radius:10px" alt="题目电路图">` : "";
+            const sel = quizState[qid];
+            const options = q.options.map((opt, oi) => {
+              let cls = "option";
+              if (quizState[qid] !== undefined) {
+                if (oi === q.ans) cls += " correct";
+                else if (oi === sel) cls += " wrong";
+                else cls += " dim";
+              }
+              return `<button class="${cls}" data-quiz="${qid}" data-opt="${oi}"><span class="opt-label">${String.fromCharCode(65 + oi)}</span><span>${opt}</span></button>`;
+            }).join("");
+            html += `<div style="margin-top:16px"><div class="q-stem" style="margin-bottom:8px">${qi + 1}. 【${q.type}】${q.stem}${img}</div>${options}
+              ${quizState[qid] !== undefined ? `<div class="answer-panel ${sel === q.ans ? "" : "wrong"} show"><b>${sel === q.ans ? "✅ 正确" : "❌ 参考答案：" + String.fromCharCode(65 + q.ans)}</b><p>${q.note}</p></div>` : ""}</div>`;
+          });
+          html += "</div>";
+        });
+        box.innerHTML = html;
+        box.querySelectorAll("[data-quiz]").forEach(btn => btn.addEventListener("click", () => {
+          quizState[btn.dataset.quiz] = Number(btn.dataset.opt);
+          renderQuiz();
+        }));
+      }
+
+      document.addEventListener("keydown", e => {
+        if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+        const readerImg = document.querySelector(".reader-image img");
+        if (!readerImg) return;
+        const stage = app.querySelector(".rail-step.active");
+        if (!stage) return;
+        const current = stages[Number(stage.dataset.stage)];
+        if (current.type !== "reader") return;
+        if (e.key === "ArrowLeft") changePage(current, -1);
+        if (e.key === "ArrowRight") changePage(current, 1);
+      });
+
+      resetPages();
+      loadPages().then(render);
+    })();
+  </script>
+</body>
+</html>

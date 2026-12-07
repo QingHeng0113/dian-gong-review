@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>刷题通关 · 电工及电子技术</title>
+  <link rel="stylesheet" href="../assets/css/site.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">A</div>
+      <div>
+        <div class="brand-title">刷题通关型</div>
+        <div class="brand-sub">做题 → 解析 → 快速通过</div>
+      </div>
+    </div>
+    <nav class="top-actions">
+      <a class="chip" href="../index.html">首页</a>
+      <a class="chip" href="../journey/index.html">线性总流程</a>
+      <a class="chip" href="../classic.html">经典课件版</a>
+    </nav>
+  </header>
+
+  <main class="page">
+    <section class="hero">
+      <p class="eyebrow">DRILL · DO / CHECK / PASS</p>
+      <h1>六关通关，把易错点快速打穿。</h1>
+      <p class="subtitle">每关达到 80% 通过，自动解锁下一关；答错的题会进入错题清单，可以反复打。老师原题作为最后一关。</p>
+    </section>
+    <div id="app"></div>
+  </main>
+
+  <div class="toast" id="toast"></div>
+  <script>window.REVIEW_BASE = "../";</script>
+  <script src="../assets/js/course-data.js"></script>
+  <script src="../assets/js/deck.js"></script>
+  <script>
+    (function () {
+      const app = document.getElementById("app");
+      const toast = document.getElementById("toast");
+      const storeKey = "dianGongDrill.v1";
+      const levels = window.REVIEW_DECK;
+      let progress = readProgress();
+      let view = { mode: "home", levelIndex: -1, questionIndex: 0, selected: null, submitted: false, wrongOnly: false };
+
+      function readProgress() {
+        try { return JSON.parse(localStorage.getItem(storeKey)) || {}; } catch (e) { return {}; }
+      }
+      function saveProgress() {
+        localStorage.setItem(storeKey, JSON.stringify(progress));
+      }
+      function score(levelId) {
+        return progress.scores && progress.scores[levelId];
+      }
+      function passed(level, levelId) {
+        const s = score(levelId);
+        return typeof s === "number" && s >= level.pass;
+      }
+      function unlocked(index) {
+        if (index === 0) return true;
+        for (let i = 0; i < index; i++) {
+          if (!passed(levels[i], levels[i].id)) return false;
+        }
+        return true;
+      }
+      function levelIds() {
+        return levels.map(l => l.id);
+      }
+      function wrongList() {
+        const ids = Object.keys(progress.wrong || {});
+        const pool = [];
+        levels.forEach(level => {
+          level.questions.forEach(q => {
+            const qid = level.id + ":" + q.stem;
+            if (ids.includes(qid)) pool.push(Object.assign({}, q, { source: q.source || level.title }));
+          });
+        });
+        return pool;
+      }
+      function showToast(msg) {
+        toast.textContent = msg;
+        toast.classList.add("show");
+        setTimeout(() => toast.classList.remove("show"), 1800);
+      }
+      function normalize(s) {
+        return String(s || "").toLowerCase().replace(/\s+/g, "").replace(/\s/g, "").replace(/(\(|\)|（|）)/g, "");
+      }
+      function baseQuestion(q) {
+        return q.img ? window.REVIEW.base + q.img : "";
+      }
+      function countAll() {
+        return levels.reduce((sum, l) => sum + l.questions.length, 0);
+      }
+      function countDone() {
+        return Object.keys(progress.answered || {}).length;
+      }
+      function countWrong() {
+        return Object.keys(progress.wrong || {}).length;
+      }
+      function levelProgress(level, levelId) {
+        const answered = (progress.answered || {});
+        return level.questions.filter(q => answered[levelId + ":" + q.stem]).length / level.questions.length;
+      }
+
+      function renderHome() {
+        const total = countAll();
+        const done = countDone();
+        let html = `
+          <div class="playboard">
+            <aside class="sidebar-stack">
+              <div class="card">
+                <div class="small muted">总进度</div>
+                <h3>${done} / ${total}</h3>
+                <div class="meter"><i style="width:${total ? done / total * 100 : 0}%"></i></div>
+                <p class="small muted">错题 ${countWrong()} 道 · 本地自动保存</p>
+              </div>
+              <button class="btn ghost" id="wrongBtn">🔁 只做错题（${countWrong()}）</button>
+              <button class="btn ghost" id="resetBtn">清空本地记录</button>
+              <a class="btn ghost" href="../journey/index.html">切到线性总流程</a>
+            </aside>
+            <section>
+              <div class="card">
+                <div class="stage-head">
+                  <h2>关卡地图</h2>
+                  <span class="pill gold">通关率 80%</span>
+                </div>
+                <div class="level-grid" id="levels"></div>
+              </div>
+            </section>
+          </div>`;
+        app.innerHTML = html;
+        const box = document.getElementById("levels");
+        box.innerHTML = levels.map((level, index) => {
+          const isUnlocked = unlocked(index);
+          const s = score(level.id);
+          const p = levelProgress(level, level.id);
+          const status = passed(level, level.id) ? "已通关" : isUnlocked ? "可挑战" : "未解锁";
+          const cls = passed(level, level.id) ? "done" : isUnlocked ? (p ? "current" : "") : "locked";
+          return `<button class="level-card ${cls}" data-level="${index}">
+            <div class="level-top"><b>${index + 1}. ${level.title}</b><span class="pill ${passed(level, level.id) ? "green" : "gold"}">${status}</span></div>
+            <p>${level.brief}</p>
+            <div class="meter"><i style="width:${p * 100}%"></i></div>
+            <div class="level-foot"><span>${level.questions.length} 题 · ${level.focus}</span><span>${typeof s === "number" ? Math.round(s * 100) + "%" : "0%"}</span></div>
+          </button>`;
+        }).join("");
+        box.querySelectorAll("[data-level]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const idx = Number(btn.dataset.level);
+            if (!unlocked(idx)) { showToast("先通过前面的关卡"); return; }
+            startLevel(idx);
+          });
+        });
+        document.getElementById("wrongBtn").addEventListener("click", () => startWrong());
+        document.getElementById("resetBtn").addEventListener("click", () => {
+          progress = {};
+          saveProgress();
+          renderHome();
+          showToast("已清空记录");
+        });
+      }
+
+      function startLevel(index) {
+        view = { mode: "play", levelIndex: index, questionIndex: 0, selected: null, submitted: false, wrongOnly: false };
+        renderPlay();
+      }
+      function startWrong() {
+        const list = wrongList();
+        if (!list.length) { showToast("暂无错题"); return; }
+        view = { mode: "wrong", list, questionIndex: 0, selected: null, submitted: false };
+        renderPlay();
+      }
+      function currentQuestion() {
+        if (view.mode === "wrong") return view.list[view.questionIndex];
+        const level = levels[view.levelIndex];
+        return level.questions[view.questionIndex];
+      }
+      function qid(q) {
+        if (view.mode === "wrong") return "wrong:" + q.stem;
+        return levels[view.levelIndex].id + ":" + q.stem;
+      }
+      function markAnswer(q, ok) {
+        progress.answered = progress.answered || {};
+        progress.wrong = progress.wrong || {};
+        progress.answered[qid(q)] = ok ? "right" : "wrong";
+        if (ok) delete progress.wrong[qid(q)];
+        else progress.wrong[qid(q)] = q.source || (levels[view.levelIndex] ? levels[view.levelIndex].title : "错题");
+        saveProgress();
+      }
+
+      function renderPlay() {
+        const q = currentQuestion();
+        if (!q) return renderResult();
+        const total = view.mode === "wrong" ? view.list.length : levels[view.levelIndex].questions.length;
+        const title = view.mode === "wrong" ? "错题重做" : levels[view.levelIndex].title;
+        let body = "";
+        if (q.type === "填空") {
+          body = `
+            <div class="input-answer">
+              <input id="fillInput" placeholder="输入答案" autocomplete="off" ${view.submitted ? "disabled" : ""}>
+              <button class="btn primary" id="submitFill" ${view.submitted ? "disabled" : ""}>提交</button>
+            </div>`;
+        } else {
+          body = `<div class="options">${q.options.map((text, i) => {
+            let cls = "option";
+            if (view.selected === i) cls += " selected";
+            if (view.submitted) {
+              if (i === q.ans) cls += " correct";
+              else if (i === view.selected) cls += " wrong";
+              else cls += " dim";
+            }
+            return `<button class="${cls}" data-opt="${i}" ${view.submitted ? "disabled" : ""}><span class="opt-label">${String.fromCharCode(65 + i)}</span><span>${text}</span></button>`;
+          }).join("")}</div>`;
+        }
+        const img = q.img ? `<img src="${baseQuestion(q)}" alt="题目电路图">` : "";
+        const feedback = view.submitted ? `
+          <div class="answer-panel ${view.wasRight ? "" : "wrong"} show">
+            <b>${view.wasRight ? "✅ 正确" : "❌ 不对，答案：" + (q.type === "填空" ? q.answer : String.fromCharCode(65 + q.ans))}</b>
+            <p>${q.note}</p>
+          </div>` : "";
+        app.innerHTML = `
+          <div class="playboard">
+            <aside class="sidebar-stack">
+              <div class="card">
+                <div class="step-num">${view.mode === "wrong" ? "错" : view.levelIndex + 1}</div>
+                <h3>${title}</h3>
+                <p class="small muted">${view.mode === "wrong" ? "按错题顺序重打，答对后自动移出错题清单。" : levels[view.levelIndex].brief}</p>
+              </div>
+              <div class="card">
+                <div class="small muted">当前进度</div>
+                <h3>${view.questionIndex + 1} / ${total}</h3>
+                <div class="meter"><i style="width:${(view.questionIndex + 1) / total * 100}%"></i></div>
+              </div>
+              <button class="btn ghost" id="backHome">返回关卡</button>
+            </aside>
+            <section class="card qa-card">
+              <div class="q-head">
+                <div><span class="pill gold">${q.type}</span> <span class="pill teal">立即判分</span></div>
+                <div class="q-progress"><div class="meter"><i style="width:${(view.questionIndex + 1) / total * 100}%"></i></div></div>
+              </div>
+              <div class="q-stem">${q.stem}${img}</div>
+              ${body}
+              ${feedback}
+              <div class="qa-actions">
+                <button class="btn ghost" id="prevBtn" ${view.questionIndex ? "" : "disabled"}>上一题</button>
+                ${view.submitted ? `<button class="btn primary" id="nextBtn">${view.questionIndex + 1 === total ? "查看结果" : "下一题"}</button>` : ""}
+              </div>
+              ${q.source ? `<div class="source-note">来源：${q.source}</div>` : ""}
+            </section>
+          </div>`;
+        bindPlay(q);
+      }
+
+      function bindPlay(q) {
+        document.getElementById("backHome").addEventListener("click", () => { view.mode = "home"; renderHome(); });
+        document.getElementById("prevBtn").addEventListener("click", () => {
+          if (view.questionIndex > 0) { view.questionIndex--; view.selected = null; view.submitted = false; renderPlay(); }
+        });
+        if (q.type === "填空") {
+          if (!view.submitted) {
+            const input = document.getElementById("fillInput");
+            input.addEventListener("keydown", e => { if (e.key === "Enter") submitFill(q); });
+            document.getElementById("submitFill").addEventListener("click", () => submitFill(q));
+            input.focus();
+          }
+        } else {
+          app.querySelectorAll("[data-opt]").forEach(btn => {
+            btn.addEventListener("click", () => {
+              if (view.submitted) return;
+              view.selected = Number(btn.dataset.opt);
+              submitChoice(q);
+            });
+          });
+        }
+        const nextBtn = document.getElementById("nextBtn");
+        if (nextBtn) nextBtn.addEventListener("click", goNext);
+      }
+      function submitChoice(q) {
+        const ok = view.selected === q.ans;
+        view.submitted = true;
+        view.wasRight = ok;
+        markAnswer(q, ok);
+        renderPlay();
+      }
+      function submitFill(q) {
+        const value = document.getElementById("fillInput").value;
+        const ok = q.accept.some(a => normalize(a) === normalize(value));
+        view.submitted = true;
+        view.wasRight = ok;
+        view.selected = null;
+        markAnswer(q, ok);
+        renderPlay();
+      }
+      function goNext() {
+        const total = view.mode === "wrong" ? view.list.length : levels[view.levelIndex].questions.length;
+        if (view.questionIndex + 1 >= total) {
+          renderResult();
+          return;
+        }
+        view.questionIndex++;
+        view.selected = null;
+        view.submitted = false;
+        renderPlay();
+      }
+      function renderResult() {
+        let right = 0, total = 0;
+        if (view.mode === "wrong") {
+          total = view.list.length;
+          right = view.list.filter(q => progress.answered["wrong:" + q.stem] === "right").length;
+        } else {
+          const level = levels[view.levelIndex];
+          total = level.questions.length;
+          right = level.questions.filter(q => progress.answered[level.id + ":" + q.stem] === "right").length;
+          const ratio = right / total;
+          progress.scores = progress.scores || {};
+          progress.scores[levels[view.levelIndex].id] = ratio;
+          if (ratio >= level.pass && !progress.done) progress.done = {};
+          if (ratio >= level.pass) progress.done[levels[view.levelIndex].id] = Date.now();
+          saveProgress();
+        }
+        const ok = right / total >= (view.mode === "wrong" ? .7 : levels[view.levelIndex].pass);
+        app.innerHTML = `
+          <div class="playboard">
+            <aside class="sidebar-stack">
+              <div class="card">
+                <h3>${view.mode === "wrong" ? "错题轮结果" : levels[view.levelIndex].title}</h3>
+                <p class="small muted">${ok ? "已达到本关要求，可以进入下一步。" : "错题已保存，建议重打一轮。"}</p>
+              </div>
+              <button class="btn primary" id="nextAction">${view.mode === "wrong" ? "继续复习" : ok ? "回到关卡地图" : "重打本关"}</button>
+              <button class="btn ghost" id="backHome2">返回关卡</button>
+            </aside>
+            <section class="card result-hero">
+              <div class="small muted">本关成绩</div>
+              <div class="result-score">${Math.round(right / total * 100)}%</div>
+              <div class="result-title">${ok ? "通过！" : "继续进攻"}</div>
+              <p class="muted small">答对 ${right} / ${total} 题。${view.mode === "wrong" ? "答对的原题会自动移出错题清单。" : "老师原题关建议至少完整做一遍。"}</p>
+            </section>
+          </div>`;
+        document.getElementById("nextAction").addEventListener("click", () => {
+          if (view.mode === "wrong") { view.mode = "home"; renderHome(); }
+          else if (ok) renderHome();
+          else startLevel(view.levelIndex);
+        });
+        document.getElementById("backHome2").addEventListener("click", () => { view.mode = "home"; renderHome(); });
+      }
+
+      renderHome();
+    })();
+  </script>
+</body>
+</html>
